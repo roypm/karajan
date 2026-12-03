@@ -1,0 +1,320 @@
+{
+  "date": "2026-12-03",
+  "codex_version": "0.172.0",
+  "transport": "stdio",
+  "evidence_kind": "Sanitized summaries of local live probes; not raw RPC transcripts.",
+  "schema_digest_algorithm": "Sort relative JSON paths lexicographically; SHA256 of each UTF-8 path + NUL + file bytes + NUL, concatenated.",
+  "schemas": {
+    "stable": {
+      "json_files": 331,
+      "sha256": "b058122e541b0c5c1e1ea76675b37463c56e10396efb86878c9d8550e9764be5"
+    },
+    "experimental": {
+      "json_files": 483,
+      "sha256": "7219fc1baa2d400bef327a8aa5c316da67ae971dc45775fe020305a492fbf2d4"
+    }
+  },
+  "initialize": {
+    "userAgent": "T3 Code/0.172.0 (Ubuntu 26.4.0; x86_64) xterm-256color (karajan_integration_probe; 0.0.0)",
+    "platformFamily": "unix",
+    "platformOs": "linux"
+  },
+  "account": {
+    "authenticated": true,
+    "auth_type": "chatgpt"
+  },
+  "models": {
+    "ids": [
+      "gpt-6.2-sol",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
+      "gpt-6.1-sol",
+      "gpt-6-astra",
+      "gpt-6-sol",
+      "gpt-6-luna",
+      "gpt-5.6-luna"
+    ],
+    "catalog_default": "gpt-6.2-sol",
+    "has_more": false,
+    "tested_inference_model": "gpt-6-luna"
+  },
+  "permissions": {
+    "profiles": [
+      {
+        "id": ":read-only",
+        "description": null,
+        "allowed": true
+      },
+      {
+        "id": ":workspace",
+        "description": null,
+        "allowed": true
+      },
+      {
+        "id": ":danger-full-access",
+        "description": null,
+        "allowed": true
+      }
+    ],
+    "combinations_metadata_only": [
+      {
+        "sandbox_requested": "read-only",
+        "approval_requested": "on-request",
+        "accepted": true,
+        "effective_sandbox": {
+          "type": "readOnly",
+          "networkAccess": false
+        },
+        "effective_approval": "on-request",
+        "error": null
+      },
+      {
+        "sandbox_requested": "workspace-write",
+        "approval_requested": "on-request",
+        "accepted": true,
+        "effective_sandbox": {
+          "type": "workspaceWrite",
+          "writableRoots": [],
+          "networkAccess": false,
+          "excludeTmpdirEnvVar": false,
+          "excludeSlashTmp": false
+        },
+        "effective_approval": "on-request",
+        "error": null
+      },
+      {
+        "sandbox_requested": "danger-full-access",
+        "approval_requested": "never",
+        "accepted": true,
+        "effective_sandbox": {
+          "type": "dangerFullAccess"
+        },
+        "effective_approval": "never",
+        "error": null
+      },
+      {
+        "sandbox_requested": "read-only",
+        "approval_requested": "untrusted",
+        "accepted": true,
+        "effective_sandbox": {
+          "type": "readOnly",
+          "networkAccess": false
+        },
+        "effective_approval": "untrusted",
+        "error": null
+      }
+    ]
+  },
+  "rate_limits": {
+    "buckets": [
+      {
+        "has_primary": true,
+        "has_secondary": true,
+        "windows_minutes": [
+          300,
+          10080
+        ],
+        "has_used_percent": true,
+        "has_reset_timestamp": true
+      }
+    ]
+  },
+  "skills_discovery": {
+    "cwd_count": 1,
+    "skill_count": 61,
+    "error_count": 0
+  },
+  "live": {
+    "thread_configuration": {
+      "model": "gpt-6-luna",
+      "modelProvider": "openai",
+      "approvalPolicy": "never",
+      "approvalsReviewer": "user",
+      "sandbox": {
+        "type": "readOnly",
+        "networkAccess": false
+      }
+    },
+    "first_turn": {
+      "status": "completed",
+      "messages": [
+        "{\"status\":\"ok\",\"marker\":\"krj_probe_b311dea3\"}"
+      ],
+      "item_types": [
+        "userMessage",
+        "reasoning",
+        "agentMessage"
+      ],
+      "usage": {
+        "total": {
+          "totalTokens": 15771,
+          "inputTokens": 15723,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 48,
+          "reasoningOutputTokens": 21
+        },
+        "last": {
+          "totalTokens": 15771,
+          "inputTokens": 15723,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 48,
+          "reasoningOutputTokens": 21
+        },
+        "modelContextWindow": 258400
+      }
+    },
+    "resume_after_process_restart": {
+      "ok": true
+    },
+    "history_after_restart": {
+      "ok": true,
+      "turn_count": 1
+    },
+    "second_turn": {
+      "status": "completed",
+      "messages": [
+        "{\"status\":\"ok\",\"marker\":\"krj_probe_b311dea3\"}"
+      ],
+      "item_types": [
+        "userMessage",
+        "reasoning",
+        "agentMessage"
+      ],
+      "usage": {
+        "total": {
+          "totalTokens": 31607,
+          "inputTokens": 31511,
+          "cachedInputTokens": 15488,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 96,
+          "reasoningOutputTokens": 42
+        },
+        "last": {
+          "totalTokens": 15836,
+          "inputTokens": 15788,
+          "cachedInputTokens": 15488,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 48,
+          "reasoningOutputTokens": 21
+        },
+        "modelContextWindow": 258400
+      },
+      "remembered_marker": true
+    },
+    "initial_notifications": {
+      "remoteControl/status/changed": 1,
+      "thread/started": 1,
+      "mcpServer/startupStatus/updated": 2,
+      "thread/status/changed": 2,
+      "turn/started": 1,
+      "account/updated": 1,
+      "hook/started": 3,
+      "hook/completed": 3,
+      "item/started": 3,
+      "item/completed": 3,
+      "item/agentMessage/delta": 15,
+      "thread/tokenUsage/updated": 1,
+      "account/rateLimits/updated": 1,
+      "turn/completed": 1
+    },
+    "unexpected_server_requests": []
+  },
+  "experimental": {
+    "dynamic_tool_roundtrip": {
+      "status": "completed",
+      "messages": [
+        "ACK"
+      ],
+      "item_types": [
+        "userMessage",
+        "dynamicToolCall",
+        "agentMessage"
+      ],
+      "usage": {
+        "total": {
+          "totalTokens": 24701,
+          "inputTokens": 24667,
+          "cachedInputTokens": 12160,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 34,
+          "reasoningOutputTokens": 0
+        },
+        "last": {
+          "totalTokens": 12367,
+          "inputTokens": 12362,
+          "cachedInputTokens": 12160,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 258400
+      },
+      "tool_called": true
+    },
+    "interrupt_pending_tool": {
+      "request_accepted": true,
+      "turn_status": "interrupted"
+    }
+  },
+  "approval_decline": {
+    "approval_observed": true,
+    "status": "completed",
+    "messages": [
+      "Voy a ejecutar exactamente ese comando una vez.",
+      "DENIED."
+    ],
+    "item_types": [
+      "userMessage",
+      "reasoning",
+      "agentMessage",
+      "commandExecution",
+      "reasoning",
+      "agentMessage"
+    ],
+    "usage": {
+      "total": {
+        "totalTokens": 37653,
+        "inputTokens": 37480,
+        "cachedInputTokens": 25472,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 173,
+        "reasoningOutputTokens": 102
+      },
+      "last": {
+        "totalTokens": 18861,
+        "inputTokens": 18837,
+        "cachedInputTokens": 18432,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 24,
+        "reasoningOutputTokens": 15
+      },
+      "modelContextWindow": 258400
+    },
+    "requests": [
+      {
+        "method": "item/commandExecution/requestApproval"
+      }
+    ]
+  },
+  "cleanup": {
+    "persistent_probe_threads_archived": [
+      true,
+      true,
+      true
+    ],
+    "scratch_workspace_files": 0
+  },
+  "not_tested": [
+    "per-agent skill isolation",
+    "real operations in full access or workspace-write mode",
+    "granting approvals",
+    "model inference for remaining catalog models",
+    "reattaching to a still-running turn",
+    "disconnecting and replaying approvals",
+    "daemon/update lifecycle",
+    "parallel orchestration and git worktree integration",
+    "threshold crossing at 50 percent context"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "agents": [
+    {
+      "name": "Director",
+      "role": "Orquestador",
+      "instructions": "Concreta el objetivo y crea tareas con criterios verificables usando krj_create_task. Coordina sin implementar los cambios tú mismo.",
+      "model": null,
+      "access": "read_only",
+      "approval": "on-request",
+      "kind": "principal"
+    },
+    {
+      "name": "Implementador",
+      "role": "Implementación",
+      "instructions": "Implementa el encargo en su worktree. Atiende los hallazgos y entrega un traspaso preciso con las comprobaciones realizadas.",
+      "model": null,
+      "access": "workspace",
+      "approval": "on-request",
+      "kind": "general"
+    },
+    {
+      "name": "Reviewer",
+      "role": "Revisión",
+      "instructions": "Revisa el cambio y sus criterios sin modificar código. Devuelve done si está listo o changes_requested con hallazgos concretos.",
+      "model": null,
+      "access": "read_only",
+      "approval": "on-request",
+      "kind": "reviewer",
+      "review_rules": [
+        {
+          "result": "changes_requested",
+          "criterion": "El cambio incumple los requisitos o tiene errores que necesitan corrección.",
+          "target": {
+            "type": "agent",
+            "agent": "Implementador"
+          }
+        }
+      ]
+    }
+  ],
+  "orchestrator": "Director"
+}
