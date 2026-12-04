@@ -79,7 +79,7 @@ for line in sys.stdin:
     if method == 'initialize':
         reply({'userAgent': 'fixture', 'platformFamily': 'unix', 'platformOs': 'linux', 'codexHome': str(home)})
     elif method == 'model/list':
-        reply({'data': [{'model': 'fixture-model', 'id': 'fixture-model', 'displayName': 'Fixture', 'isDefault': True}], 'nextCursor': None})
+        reply({'data': [{'model': 'fixture-model', 'id': 'fixture-model', 'displayName': 'Fixture', 'isDefault': True, 'defaultReasoningEffort': 'medium', 'supportedReasoningEfforts': [{'reasoningEffort': effort, 'description': effort.title()} for effort in ('low', 'medium', 'high', 'xhigh', 'max')]}], 'nextCursor': None})
     elif method == 'account/rateLimits/read':
         reply({'rateLimits': {'primary': {'usedPercent': 12, 'windowDurationMins': 300, 'resetsAt': 9999999999}}})
     elif method in ('thread/start', 'thread/resume'):
@@ -91,6 +91,9 @@ for line in sys.stdin:
         reply({'thread': {'id': tid}, 'model': params.get('model') or 'fixture-model', 'sandbox': {'type': policy}, 'approvalPolicy': params.get('approvalPolicy', 'never')})
     elif method == 'turn/start':
         tid = params['threadId']
+        if 'effort' in params:
+            threads.setdefault(tid, {})['lastEffort'] = params['effort']
+            save()
         if tid in active:
             emit({'id': ident, 'error': {'code': -1, 'message': 'duplicate active turn'}})
             continue

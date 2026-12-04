@@ -21,6 +21,14 @@ use tokio::sync::{mpsc, watch};
 const ACCENT: Color = Color::Rgb(106, 211, 202);
 const MUTED: Color = Color::Rgb(144, 154, 177);
 const BG: Color = Color::Rgb(17, 21, 30);
+const AGENT_NAME: usize = 0;
+const AGENT_KIND: usize = 1;
+const AGENT_MODEL: usize = 2;
+const AGENT_REASONING: usize = 3;
+const AGENT_ACCESS: usize = 4;
+const AGENT_APPROVAL: usize = 5;
+const AGENT_INSTRUCTIONS: usize = 6;
+const AGENT_CRITERIA: usize = 7;
 
 #[derive(Default, Clone)]
 struct Input {
@@ -127,31 +135,46 @@ enum Screen {
 #[derive(Clone)]
 struct AgentForm {
     agent: Agent,
-    fields: [Input; 3],
+    fields: [Input; 2],
     field: usize,
     orchestrator: bool,
+    role_follows_kind: bool,
 }
 impl AgentForm {
     fn new(mut agent: Agent, orchestrator: bool) -> Self {
         if orchestrator {
             agent.kind = AgentKind::Principal;
         }
+        let role_follows_kind = agent.role.trim().is_empty() || agent.role == agent.kind.label();
+        if agent.role.trim().is_empty() {
+            agent.role = agent.kind.label().into();
+        }
         Self {
             fields: [
                 Input::new(agent.name.clone()),
-                Input::new(agent.role.clone()),
                 Input::new(agent.instructions.clone()),
             ],
             agent,
             field: 0,
             orchestrator,
+            role_follows_kind,
         }
     }
     fn finish(mut self) -> Agent {
-        self.agent.name = self.fields[0].text.trim().into();
-        self.agent.role = self.fields[1].text.trim().into();
-        self.agent.instructions = self.fields[2].text.clone();
+        self.agent.name = self.fields[AGENT_NAME].text.trim().into();
+        self.agent.instructions = self.fields[1].text.clone();
+        if self.role_follows_kind {
+            self.agent.role = self.agent.kind.label().into();
+        }
         self.agent
+    }
+
+    fn field_count(&self) -> usize {
+        if self.agent.kind == AgentKind::Reviewer {
+            AGENT_CRITERIA + 1
+        } else {
+            AGENT_CRITERIA
+        }
     }
 }
 
@@ -189,7 +212,7 @@ enum Modal {
     Rule {
         form: Box<AgentForm>,
         index: usize,
-        result: Input,
+        result: String,
         criterion: Input,
         target: ReviewTarget,
         field: usize,
@@ -960,10 +983,10 @@ impl Ui {
                     self.modal = Some(Modal::Rule {
                         form: form.clone(),
                         index: selected,
-                        result: Input::new(rule.result),
+                        result: rule.result,
                         criterion: Input::new(rule.criterion),
                         target: rule.target,
-                        field: 1,
+                        field: 0,
                     });
                     return;
                 }
@@ -977,9 +1000,9 @@ impl Ui {
                 target,
                 field,
             } => match key.code {
-                KeyCode::Tab => *field = (*field + 1) % 3,
-                KeyCode::BackTab => *field = (*field + 2) % 3,
-                KeyCode::Left | KeyCode::Right if *field == 2 => {
+                KeyCode::Tab => *field = (*field + 1) % 2,
+                KeyCode::BackTab => *field = (*field + 1) % 2,
+                KeyCode::Left | KeyCode::Right if *field == 1 => {
                     let mut targets = vec![ReviewTarget::Next, ReviewTarget::Finish];
                     if let Some(project) = self.project() {
                         targets.extend(
@@ -1000,21 +1023,11 @@ impl Ui {
                     *target = targets[next].clone();
                 }
                 KeyCode::Enter if !key.modifiers.contains(KeyModifiers::SHIFT) => {
-                    if result.text.trim().is_empty()
-                        || result.text.trim() == "done"
-                        || criterion.text.trim().is_empty()
-                        || form
-                            .agent
-                            .review_rules
-                            .iter()
-                            .enumerate()
-                            .any(|(i, r)| i != *index && r.result == result.text.trim())
-                    {
-                        self.notice =
-                            "Escribe un criterio y un resultado único distinto de done.".into();
+                    if criterion.text.trim().is_empty() {
+                        self.notice = "Escribe el criterio de revisión.".into();
                     } else {
                         let rule = ReviewRule {
-                            result: result.text.trim().into(),
+                            result: result.clone(),
                             criterion: criterion.text.trim().into(),
                             target: target.clone(),
                         };
@@ -1027,11 +1040,8 @@ impl Ui {
                         return;
                     }
                 }
-                _ => match *field {
-                    0 => result.key(key),
-                    1 => criterion.key(key),
-                    _ => {}
-                },
+                _ if *field == 0 => criterion.key(key),
+                _ => {}
             },
             Modal::Agent(form) => {
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
@@ -1053,21 +1063,33 @@ impl Ui {
                     }
                 } else {
                     match key.code {
-                        KeyCode::Tab => form.field = (form.field + 1) % 8,
-                        KeyCode::BackTab => form.field = (form.field + 7) % 8,
-                        KeyCode::Down if form.field != 6 => form.field = (form.field + 1) % 8,
-                        KeyCode::Up if form.field != 6 => form.field = (form.field + 7) % 8,
-                        KeyCode::Enter if form.field == 7 => {
+                        KeyCode::Tab => form.field = (form.field + 1) % form.field_count(),
+                        KeyCode::BackTab => {
+                            form.field = (form.field + form.field_count() - 1) % form.field_count()
+                        }
+                        KeyCode::Down if form.field != AGENT_INSTRUCTIONS => {
+                            form.field = (form.field + 1) % form.field_count()
+                        }
+                        KeyCode::Up if form.field != AGENT_INSTRUCTIONS => {
+                            form.field = (form.field + form.field_count() - 1) % form.field_count()
+                        }
+                        KeyCode::Enter
+                            if form.field == AGENT_INSTRUCTIONS
+                                && key.modifiers.contains(KeyModifiers::SHIFT) =>
+                        {
+                            form.fields[1].insert("\n")
+                        }
+                        KeyCode::Enter if form.field == AGENT_CRITERIA => {
                             if form.agent.kind == AgentKind::Reviewer {
                                 self.modal = Some(Modal::Rules(form.clone(), 0));
                                 return;
                             }
                         }
                         KeyCode::Left | KeyCode::Right | KeyCode::Char(' ')
-                            if (2..=5).contains(&form.field) =>
+                            if (AGENT_KIND..=AGENT_APPROVAL).contains(&form.field) =>
                         {
                             match form.field {
-                                2 => {
+                                AGENT_MODEL => {
                                     let mut models: Vec<Option<String>> = vec![None];
                                     models.extend(
                                         self.view.models.iter().map(|m| Some(m.id.clone())),
@@ -1081,38 +1103,83 @@ impl Ui {
                                     } else {
                                         (old + 1) % models.len()
                                     };
-                                    form.agent.model = models[next].clone();
+                                    let model = models[next].clone();
+                                    let supported = model.as_ref().and_then(|id| {
+                                        self.view.models.iter().find(|model| &model.id == id)
+                                    });
+                                    if form.agent.reasoning_effort.as_ref().is_some_and(|effort| {
+                                        !supported.is_some_and(|model| {
+                                            model
+                                                .supported_reasoning_efforts
+                                                .iter()
+                                                .any(|supported| &supported.value == effort)
+                                        })
+                                    }) {
+                                        form.agent.reasoning_effort = None;
+                                    }
+                                    form.agent.model = model;
                                 }
-                                3 => {
+                                AGENT_REASONING => {
+                                    let options = self.reasoning_choices(form);
+                                    if options.len() <= 1 {
+                                        if form.agent.reasoning_effort.take().is_some() {
+                                            self.notice =
+                                                "Se restauró el nivel predeterminado.".into();
+                                        } else if form.agent.model.is_none() {
+                                            self.notice =
+                                                "Elige un modelo para ajustar su razonamiento."
+                                                    .into();
+                                        } else {
+                                            self.notice =
+                                                "Codex no publica niveles para este modelo.".into();
+                                        }
+                                    } else {
+                                        let old = options
+                                            .iter()
+                                            .position(|option| {
+                                                option == &form.agent.reasoning_effort
+                                            })
+                                            .unwrap_or(0);
+                                        let next = if key.code == KeyCode::Left {
+                                            (old + options.len() - 1) % options.len()
+                                        } else {
+                                            (old + 1) % options.len()
+                                        };
+                                        form.agent.reasoning_effort = options[next].clone();
+                                    }
+                                }
+                                AGENT_ACCESS => {
                                     form.agent.access = if key.code == KeyCode::Left {
                                         form.agent.access.next().next()
                                     } else {
                                         form.agent.access.next()
                                     }
                                 }
-                                4 => {
+                                AGENT_APPROVAL => {
                                     form.agent.approval = if key.code == KeyCode::Left {
                                         form.agent.approval.next().next()
                                     } else {
                                         form.agent.approval.next()
                                     }
                                 }
-                                5 => {
+                                AGENT_KIND => {
                                     form.agent.kind = if key.code == KeyCode::Left {
                                         form.agent.kind.next().next()
                                     } else {
                                         form.agent.kind.next()
                                     };
                                     form.orchestrator = form.agent.kind == AgentKind::Principal;
+                                    if form.role_follows_kind {
+                                        form.agent.role = form.agent.kind.label().into();
+                                    }
                                 }
                                 _ => {}
                             }
                         }
                         _ => {
                             let index = match form.field {
-                                0 => Some(0),
-                                1 => Some(1),
-                                6 => Some(2),
+                                AGENT_NAME => Some(0),
+                                AGENT_INSTRUCTIONS => Some(1),
                                 _ => None,
                             };
                             if let Some(i) = index {
@@ -1179,20 +1246,12 @@ impl Ui {
             }
             Some(Modal::TemplateName(input)) => input.insert(text),
             Some(Modal::Rule {
-                result,
-                criterion,
-                field,
-                ..
-            }) => match *field {
-                0 => result.insert(text),
-                1 => criterion.insert(text),
-                _ => {}
-            },
+                criterion, field, ..
+            }) if *field == 0 => criterion.insert(text),
             Some(Modal::Agent(form)) => {
                 let index = match form.field {
-                    0 => Some(0),
-                    1 => Some(1),
-                    6 => Some(2),
+                    AGENT_NAME => Some(0),
+                    AGENT_INSTRUCTIONS => Some(1),
                     _ => None,
                 };
                 if let Some(i) = index {
@@ -1282,6 +1341,14 @@ impl Ui {
         );
         self.draw_status(frame, chunks[4]);
         if let Some(modal) = &self.modal {
+            let modal_bottom = if matches!(
+                modal,
+                Modal::Agent(_) | Modal::Rules(_, _) | Modal::Rule { .. }
+            ) {
+                chunks[4].y
+            } else {
+                chunks[1].bottom()
+            };
             self.draw_modal(
                 frame,
                 modal,
@@ -1289,7 +1356,7 @@ impl Ui {
                     area.x,
                     area.y,
                     area.width,
-                    chunks[1].bottom().saturating_sub(area.y),
+                    modal_bottom.saturating_sub(area.y),
                 ),
             );
         }
@@ -1461,7 +1528,11 @@ impl Ui {
                             agent.name
                         )),
                         Line::styled(
-                            format!("  {} · {}", agent.kind.label(), agent.role),
+                            if agent.role == agent.kind.label() {
+                                format!("  {}", agent.kind.label())
+                            } else {
+                                format!("  {} · {}", agent.kind.label(), agent.role)
+                            },
                             Style::default().fg(MUTED),
                         ),
                     ])
@@ -1767,6 +1838,109 @@ impl Ui {
         }
     }
 
+    fn reasoning_model<'a>(&'a self, form: &AgentForm) -> Option<&'a Model> {
+        let id = form.agent.model.as_ref()?;
+        self.view.models.iter().find(|model| &model.id == id)
+    }
+
+    fn reasoning_choices(&self, form: &AgentForm) -> Vec<Option<String>> {
+        let mut choices = vec![None];
+        if let Some(model) = self.reasoning_model(form) {
+            for effort in &model.supported_reasoning_efforts {
+                if !choices
+                    .iter()
+                    .any(|choice| choice.as_ref() == Some(&effort.value))
+                {
+                    choices.push(Some(effort.value.clone()));
+                }
+            }
+        }
+        choices
+    }
+
+    fn reasoning_value(&self, form: &AgentForm) -> String {
+        match form.agent.reasoning_effort.as_deref() {
+            Some(value) => effort_name(value),
+            None => self.reasoning_model(form).map_or_else(
+                || "Predeterminado de Codex".into(),
+                |model| {
+                    model.default_reasoning_effort.as_deref().map_or_else(
+                        || "Predeterminado del modelo".into(),
+                        |effort| format!("Predeterminado · {}", effort_name(effort)),
+                    )
+                },
+            ),
+        }
+    }
+
+    fn agent_field_description(&self, form: &AgentForm) -> Option<String> {
+        match form.field {
+            AGENT_REASONING => {
+                if let Some(effort) = form.agent.reasoning_effort.as_deref() {
+                    Some(
+                        self.reasoning_model(form)
+                            .and_then(|model| {
+                                model
+                                    .supported_reasoning_efforts
+                                    .iter()
+                                    .find(|option| option.value == effort)
+                            })
+                            .map(|option| option.label.clone())
+                            .unwrap_or_else(|| {
+                                if form.agent.model.is_some() {
+                                    "Este nivel no figura entre los compatibles publicados por este modelo.".into()
+                                } else {
+                                    format!(
+                                        "Se enviará {} al modelo heredado por Codex.",
+                                        effort_name(effort)
+                                    )
+                                }
+                            }),
+                    )
+                } else if form.agent.model.is_none() {
+                    Some(
+                        "Codex conserva su nivel; elige un modelo para ajustar estos niveles."
+                            .into(),
+                    )
+                } else {
+                    let model = self.reasoning_model(form)?;
+                    if let Some(default) = model.default_reasoning_effort.as_deref() {
+                        model
+                            .supported_reasoning_efforts
+                            .iter()
+                            .find(|option| option.value == default)
+                            .map(|option| option.label.clone())
+                            .or_else(|| Some(format!("Nivel predeterminado: {default}.")))
+                    } else {
+                        Some("Codex decide el nivel predeterminado para este modelo.".into())
+                    }
+                }
+            }
+            AGENT_ACCESS => Some(match form.agent.access {
+                Access::ReadOnly => "Puede leer; el sandbox bloquea la escritura.".into(),
+                Access::Workspace => {
+                    "Puede editar el proyecto; la red está cerrada por defecto.".into()
+                }
+                Access::FullAccess => "Sin límites de archivos ni red del sandbox.".into(),
+            }),
+            AGENT_APPROVAL => Some(match form.agent.approval {
+                ApprovalPolicy::OnRequest => {
+                    "Trabaja dentro del sandbox y pide permiso al salir de él.".into()
+                }
+                ApprovalPolicy::Untrusted => {
+                    "Opción heredada; Codex actual puede dejar de admitirla.".into()
+                }
+                ApprovalPolicy::Never if form.agent.access == Access::FullAccess => {
+                    "No pregunta y no hay límites de sandbox. Usa con cuidado.".into()
+                }
+                ApprovalPolicy::Never => {
+                    "No pregunta; el sandbox mantiene sus límites de acceso.".into()
+                }
+            }),
+            _ => None,
+        }
+    }
+
     fn draw_modal(&self, frame: &mut Frame, modal: &Modal, area: Rect) {
         let popup = center(area, 90, 85);
         frame.render_widget(Clear, popup);
@@ -1861,30 +2035,43 @@ impl Ui {
                         format!(
                             "{} {} → {}",
                             if i == *index { "›" } else { " " },
-                            rule.result,
+                            i + 1,
                             self.target_label(&rule.target)
                         ),
                         selected(i == *index),
                     ));
                     lines.push(Line::from(rule.criterion.clone()));
                 }
+                frame.render_widget(block("Criterios de revisión", true), popup);
+                let inner = Rect::new(
+                    popup.x + 1,
+                    popup.y + 1,
+                    popup.width.saturating_sub(2),
+                    popup.height.saturating_sub(2),
+                );
+                let sections = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([Constraint::Min(1), Constraint::Length(2)])
+                    .split(inner);
+                let body = sections[0];
+                let scroll =
+                    (index * 2 + 4).saturating_sub(usize::from(body.height.saturating_sub(1)));
                 frame.render_widget(
                     Paragraph::new(lines)
                         .wrap(Wrap { trim: true })
-                        .scroll((
-                            u16::try_from(
-                                (index * 2 + 4)
-                                    .saturating_sub(usize::from(popup.height.saturating_sub(2))),
-                            )
-                            .unwrap_or(u16::MAX),
-                            0,
-                        ))
-                        .block(block("Criterios de revisión", true)),
-                    popup,
+                        .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0)),
+                    body,
+                );
+                frame.render_widget(
+                    Paragraph::new(vec![
+                        Line::from("[↑↓] regla · [a] añadir · [Enter] editar · [d] borrar"),
+                        Line::from("[Esc] volver al agente"),
+                    ])
+                    .style(Style::default().fg(MUTED)),
+                    sections[1],
                 );
             }
             Modal::Rule {
-                result,
                 criterion,
                 target,
                 field,
@@ -1892,73 +2079,170 @@ impl Ui {
             } => {
                 let lines = vec![
                     Line::styled(
-                        format!("Resultado: {}", result.display()),
+                        format!("Condición: {}", criterion.display()),
                         selected(*field == 0),
                     ),
                     Line::from(""),
                     Line::styled(
-                        format!("Criterio: {}", criterion.display()),
+                        format!("Enviar a: {}", self.target_label(target)),
                         selected(*field == 1),
                     ),
-                    Line::from(""),
-                    Line::styled(
-                        format!("Destino: {}", self.target_label(target)),
-                        selected(*field == 2),
-                    ),
                 ];
+                frame.render_widget(block("Regla de revisión", true), popup);
+                let inner = Rect::new(
+                    popup.x + 1,
+                    popup.y + 1,
+                    popup.width.saturating_sub(2),
+                    popup.height.saturating_sub(2),
+                );
+                let sections = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([Constraint::Min(1), Constraint::Length(2)])
+                    .split(inner);
+                frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), sections[0]);
                 frame.render_widget(
-                    Paragraph::new(lines)
-                        .wrap(Wrap { trim: true })
-                        .block(block("Criterio", true)),
-                    popup,
+                    Paragraph::new(vec![
+                        Line::from("[Tab/Shift+Tab] campo · [←→] destino · [Enter] aceptar"),
+                        Line::from("[Esc] volver a criterios"),
+                    ])
+                    .style(Style::default().fg(MUTED)),
+                    sections[1],
                 );
             }
             Modal::Agent(form) => {
+                frame.render_widget(block("Agente", true), popup);
+                let inner = Rect::new(
+                    popup.x + 1,
+                    popup.y + 1,
+                    popup.width.saturating_sub(2),
+                    popup.height.saturating_sub(2),
+                );
+                let sections = Layout::default()
+                    .direction(Direction::Vertical)
+                    .constraints([Constraint::Min(1), Constraint::Length(2)])
+                    .split(inner);
+                let body = sections[0];
+                let form_help = sections[1];
                 let values = [
-                    ("Nombre", form.fields[0].value(form.field == 0)),
-                    ("Función", form.fields[1].value(form.field == 1)),
                     (
+                        AGENT_NAME,
+                        "Nombre",
+                        form.fields[0].value(form.field == AGENT_NAME),
+                    ),
+                    (AGENT_KIND, "Tipo", form.agent.kind.label().into()),
+                    (
+                        AGENT_MODEL,
                         "Modelo",
                         form.agent.model.clone().unwrap_or("Predeterminado".into()),
                     ),
-                    ("Acceso", form.agent.access.label().into()),
-                    ("Aprobaciones", form.agent.approval.label().into()),
-                    ("Tipo", form.agent.kind.label().into()),
-                    ("Instrucciones", form.fields[2].value(form.field == 6)),
+                    (AGENT_REASONING, "Razonamiento", self.reasoning_value(form)),
+                    (AGENT_ACCESS, "Acceso", form.agent.access.label().into()),
                     (
-                        "Criterios",
-                        if form.agent.kind == AgentKind::Reviewer {
-                            format!("{} reglas", form.agent.review_rules.len())
-                        } else {
-                            "Solo para revisores".into()
-                        },
+                        AGENT_APPROVAL,
+                        "Aprobaciones",
+                        form.agent.approval.label().into(),
+                    ),
+                    (
+                        AGENT_INSTRUCTIONS,
+                        "Instrucciones",
+                        form.fields[1].value(form.field == AGENT_INSTRUCTIONS),
                     ),
                 ];
-                let mut lines = vec![Line::from("")];
+                let replaces_principal = form.agent.kind == AgentKind::Principal
+                    && self
+                        .project()
+                        .is_some_and(|p| p.team.orchestrator != Some(form.agent.id));
+                let mut lines = vec![
+                    Line::from("Define el agente, sus permisos y cómo trabaja."),
+                    Line::from(""),
+                ];
                 let mut focused_line = 0;
-                for (i, (name, value)) in values.into_iter().enumerate() {
-                    if i == form.field {
-                        focused_line = lines.len();
+                for (field, name, value) in values {
+                    if field == AGENT_ACCESS {
+                        lines.push(Line::styled("Permisos", Style::default().fg(MUTED)));
                     }
-                    let text = format!(
-                        "{} {name}: {value}",
-                        if i == form.field { "›" } else { " " }
-                    );
-                    for part in text.split('\n') {
-                        if i == form.field && part.contains('▏') {
+                    if field == AGENT_INSTRUCTIONS {
+                        lines.push(Line::from(""));
+                    }
+                    let active = field == form.field;
+                    if field == AGENT_INSTRUCTIONS {
+                        lines.push(Line::styled("Instrucciones:", Style::default().fg(MUTED)));
+                        if active {
                             focused_line = lines.len();
                         }
-                        lines.push(Line::styled(part.to_owned(), selected(i == form.field)));
+                        for part in value.split('\n') {
+                            if active && part.contains('▏') {
+                                focused_line = lines.len();
+                            }
+                            lines.push(Line::styled(format!("  {part}"), selected(active)));
+                        }
+                    } else {
+                        if active {
+                            focused_line = lines.len();
+                        }
+                        let text = format!("{} {name}: {value}", if active { "›" } else { " " });
+                        for part in text.split('\n') {
+                            if active && part.contains('▏') {
+                                focused_line = lines.len();
+                            }
+                            lines.push(Line::styled(part.to_owned(), selected(active)));
+                        }
                     }
                     lines.push(Line::from(""));
+                    if field == AGENT_KIND && replaces_principal {
+                        lines.push(Line::styled(
+                            "Al guardar, sustituirá al Principal actual.",
+                            Style::default().fg(MUTED),
+                        ));
+                        lines.push(Line::from(""));
+                    }
+                    if active && let Some(description) = self.agent_field_description(form) {
+                        lines.push(Line::styled(description, Style::default().fg(MUTED)));
+                        lines.push(Line::from(""));
+                    }
                 }
-                let offset = focus_scroll(&lines, focused_line, popup);
+                if form.agent.kind == AgentKind::Reviewer {
+                    if form.field == AGENT_CRITERIA {
+                        focused_line = lines.len();
+                    }
+                    lines.push(Line::styled(
+                        format!(
+                            "{} Criterios de revisión: {} reglas",
+                            if form.field == AGENT_CRITERIA {
+                                "›"
+                            } else {
+                                " "
+                            },
+                            form.agent.review_rules.len()
+                        ),
+                        selected(form.field == AGENT_CRITERIA),
+                    ));
+                    lines.push(Line::from(""));
+                }
+                let offset = focus_scroll(&lines, focused_line, body);
                 frame.render_widget(
                     Paragraph::new(lines)
                         .wrap(Wrap { trim: false })
                         .scroll((offset, 0))
-                        .block(block("Agente", true)),
-                    popup,
+                        .style(Style::default().fg(Color::White)),
+                    body,
+                );
+                let context = if form.field == AGENT_INSTRUCTIONS {
+                    "[Shift+Enter] nueva línea · [↑↓] mover cursor"
+                } else if form.field == AGENT_CRITERIA {
+                    "[Enter] editar criterios · [Tab/Shift+Tab] campo"
+                } else if form.field == AGENT_REASONING {
+                    "[←→] nivel del modelo · [Tab/Shift+Tab] campo"
+                } else {
+                    "[Tab/Shift+Tab] campo · [←→] mover o elegir"
+                };
+                frame.render_widget(
+                    Paragraph::new(vec![
+                        Line::from(context),
+                        Line::from("[Ctrl+S] guardar · [Esc] volver"),
+                    ])
+                    .style(Style::default().fg(MUTED)),
+                    form_help,
                 );
             }
             Modal::Approvals(index) => {
@@ -2110,22 +2394,8 @@ impl Ui {
                 }
                 Modal::TemplateName(_) => ["[Enter] guardar [Esc] cancelar", ""],
                 Modal::TemplateSelect(_) => ["[↑↓] elegir [Enter] aplicar", "[Esc] volver"],
-                Modal::Rules(_, _) => [
-                    "[↑↓] regla [a] añadir [Enter] editar [d] borrar",
-                    "[Esc] volver al agente",
-                ],
-                Modal::Rule { .. } => [
-                    "[Tab/Shift+Tab] campo [←→] destino [Enter] aceptar",
-                    "[Esc] volver a criterios",
-                ],
-                Modal::Agent(form) => [
-                    if form.field == 7 && form.agent.kind == AgentKind::Reviewer {
-                        "[Tab/Shift+Tab] campo [Enter] criterios"
-                    } else {
-                        "[Tab/Shift+Tab] campo [←→] valor"
-                    },
-                    "[Ctrl+S] guardar [Esc] volver",
-                ],
+                Modal::Rules(_, _) | Modal::Rule { .. } => ["", ""],
+                Modal::Agent(_) => ["", ""],
                 Modal::Approvals(_) if self.project_approvals().is_empty() => ["[Esc] volver", ""],
                 Modal::Approvals(_) => ["[↑↓] elegir [y] aprobar [n] rechazar", "[Esc] volver"],
                 Modal::Task(_, _) => ["[↑↓] leer [r] reintentar [x] cancelar", "[Esc] volver"],
@@ -2255,13 +2525,26 @@ fn focus_scroll(lines: &[Line<'_>], selected_line: usize, area: Rect) -> u16 {
             *line = Line::from(format!("{prefix}▏"));
         }
     }
-    let width = usize::from(area.width.saturating_sub(2).max(1));
+    let width = usize::from(area.width.max(1));
     let end: usize = before
         .iter()
         .map(|line| textwrap::wrap(&line.to_string(), width).len().max(1))
         .sum();
-    u16::try_from(end.saturating_sub(usize::from(area.height.saturating_sub(2))))
-        .unwrap_or(u16::MAX)
+    u16::try_from(end.saturating_sub(usize::from(area.height))).unwrap_or(u16::MAX)
+}
+
+fn effort_name(value: &str) -> String {
+    match value {
+        "none" => "Ninguno · none".into(),
+        "minimal" => "Mínimo · minimal".into(),
+        "low" => "Bajo · low".into(),
+        "medium" => "Medio · medium".into(),
+        "high" => "Alto · high".into(),
+        "xhigh" => "Extra alto · xhigh".into(),
+        "max" => "Máximo · max".into(),
+        "ultra" => "Ultra · ultra".into(),
+        other => other.into(),
+    }
 }
 
 fn center_fixed(area: Rect, width: u16, height: u16) -> Rect {
@@ -2546,10 +2829,26 @@ mod tests {
             anyhow::bail!("Editor")
         };
         assert_eq!(form.agent.id, reviewer);
-        form.field = 7;
+        form.field = AGENT_CRITERIA;
         ui.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &tx);
         ui.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE), &tx);
         ui.paste("Necesita una segunda revisión");
+        let Some(Modal::Rule { result, .. }) = &ui.modal else {
+            anyhow::bail!("Regla")
+        };
+        assert!(result.starts_with("rule_"));
+        let mut terminal = Terminal::new(TestBackend::new(80, 24))?;
+        terminal.draw(|frame| ui.draw(frame))?;
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(text.contains("Condición"));
+        assert!(text.contains("Enviar a"));
+        assert!(!text.contains("rule_"));
         ui.key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &tx);
         ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
         ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
@@ -2563,10 +2862,204 @@ mod tests {
             anyhow::bail!("Save")
         };
         assert_eq!(agent.review_rules.len(), 2);
+        assert!(agent.review_rules[1].result.starts_with("rule_"));
         assert_eq!(
             agent.review_rules[1].target,
             ReviewTarget::Agent { agent: implementer }
         );
+        Ok(())
+    }
+
+    #[test]
+    fn agent_form_only_shows_reviewer_criteria_and_groups_permissions() -> Result<()> {
+        let mut ui = main_ui();
+        let worker = ui.board_agents()[1];
+        ui.edit_agent(worker);
+        let field_count = match &ui.modal {
+            Some(Modal::Agent(form)) => form.field_count(),
+            _ => anyhow::bail!("Editor"),
+        };
+        assert_eq!(field_count, AGENT_CRITERIA);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24))?;
+        terminal.draw(|frame| ui.draw(frame))?;
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(text.contains("Permisos"));
+        assert!(text.contains("Acceso"));
+        assert!(text.contains("Aprobaciones"));
+        assert!(!text.contains("Función"));
+        assert!(!text.contains("Criterios de revisión"));
+
+        let Some(Modal::Agent(form)) = &mut ui.modal else {
+            anyhow::bail!("Editor")
+        };
+        form.agent.kind = AgentKind::Reviewer;
+        assert_eq!(form.field_count(), AGENT_CRITERIA + 1);
+        form.field = AGENT_CRITERIA;
+        let (tx, _) = mpsc::channel(4);
+        ui.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &tx);
+        assert!(matches!(ui.modal, Some(Modal::Rules(_, _))));
+        Ok(())
+    }
+
+    #[test]
+    fn reasoning_efforts_follow_the_selected_model_catalog() -> Result<()> {
+        let mut ui = main_ui();
+        ui.view.models = vec![
+            Model {
+                id: "model-a".into(),
+                label: "Modelo A".into(),
+                is_default: true,
+                default_reasoning_effort: Some("medium".into()),
+                supported_reasoning_efforts: ["low", "medium", "high", "xhigh", "max"]
+                    .into_iter()
+                    .map(|value| ReasoningEffort {
+                        value: value.into(),
+                        label: format!("Detalle {value}"),
+                    })
+                    .collect(),
+            },
+            Model {
+                id: "model-b".into(),
+                label: "Modelo B".into(),
+                is_default: false,
+                default_reasoning_effort: Some("low".into()),
+                supported_reasoning_efforts: ["low", "medium"]
+                    .into_iter()
+                    .map(|value| ReasoningEffort {
+                        value: value.into(),
+                        label: format!("Detalle {value}"),
+                    })
+                    .collect(),
+            },
+        ];
+        ui.edit_agent(ui.board_agents()[1]);
+        let (tx, _) = mpsc::channel(4);
+        if let Some(Modal::Agent(form)) = &mut ui.modal {
+            form.field = AGENT_REASONING;
+        }
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        assert!(ui.notice.contains("Elige un modelo"));
+
+        if let Some(Modal::Agent(form)) = &mut ui.modal {
+            form.field = AGENT_MODEL;
+        }
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        ui.key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE), &tx);
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        assert!(matches!(
+            &ui.modal,
+            Some(Modal::Agent(form)) if form.agent.reasoning_effort.as_deref() == Some("high")
+        ));
+
+        ui.key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE), &tx);
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        assert!(matches!(
+            &ui.modal,
+            Some(Modal::Agent(form))
+                if form.agent.model.as_deref() == Some("model-b")
+                    && form.agent.reasoning_effort.is_none()
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn instructions_heading_is_not_highlighted_with_its_text() -> Result<()> {
+        let mut ui = main_ui();
+        ui.edit_agent(ui.board_agents()[1]);
+        if let Some(Modal::Agent(form)) = &mut ui.modal {
+            form.field = AGENT_INSTRUCTIONS;
+        }
+        let mut terminal = Terminal::new(TestBackend::new(80, 24))?;
+        terminal.draw(|frame| ui.draw(frame))?;
+        let buffer = terminal.backend().buffer();
+        let heading = (0..24)
+            .flat_map(|y| (0..80).map(move |x| (x, y)))
+            .find(|(x, y)| {
+                buffer
+                    .cell((*x, *y))
+                    .is_some_and(|cell| cell.symbol() == "I")
+                    && (0..80).any(|x| {
+                        buffer
+                            .cell((x, *y))
+                            .is_some_and(|cell| cell.symbol() == "n")
+                    })
+            })
+            .context("No se ve el título de Instrucciones")?;
+        let selected_background = Color::Rgb(39, 57, 69);
+        assert_ne!(
+            buffer.cell(heading).map(|cell| cell.bg),
+            Some(selected_background)
+        );
+        assert!(
+            !buffer
+                .cell(heading)
+                .is_some_and(|cell| cell.modifier.contains(Modifier::UNDERLINED))
+        );
+        assert_eq!(
+            buffer.cell((heading.0, heading.1 + 1)).map(|cell| cell.bg),
+            Some(selected_background)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn shift_enter_adds_a_line_to_agent_instructions() -> Result<()> {
+        let mut ui = main_ui();
+        let worker = ui.board_agents()[1];
+        ui.edit_agent(worker);
+        if let Some(Modal::Agent(form)) = &mut ui.modal {
+            form.field = AGENT_INSTRUCTIONS;
+        }
+        let (tx, _) = mpsc::channel(4);
+        ui.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT), &tx);
+        let Some(Modal::Agent(form)) = &ui.modal else {
+            anyhow::bail!("Editor")
+        };
+        assert!(form.fields[1].text.contains('\n'));
+        Ok(())
+    }
+
+    #[test]
+    fn promoting_an_agent_to_principal_is_clear_before_save() -> Result<()> {
+        let mut ui = main_ui();
+        let worker = ui.board_agents()[1];
+        ui.edit_agent(worker);
+        let (tx, mut rx) = mpsc::channel(4);
+        if let Some(Modal::Agent(form)) = &mut ui.modal {
+            form.field = 1;
+        }
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24))?;
+        terminal.draw(|frame| ui.draw(frame))?;
+        let text: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(text.contains("Al guardar, sustituirá al Principal actual."));
+        ui.key(
+            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            &tx,
+        );
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Command::SaveAgent {
+                orchestrator: true,
+                agent,
+                ..
+            }) if agent.kind == AgentKind::Principal
+        ));
         Ok(())
     }
 
@@ -2607,10 +3100,68 @@ mod tests {
                 .filter_map(|x| terminal.backend().buffer().cell((x, height - 3)))
                 .map(|cell| cell.symbol())
                 .collect();
-            assert!(help.contains("Tab"));
+            assert!(!help.contains("Ctrl+S"));
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains("[Ctrl+S] guardar"));
         }
         Ok(())
     }
+    #[test]
+    fn reviewer_criteria_help_stays_inside_its_window_and_above_status() -> Result<()> {
+        let mut ui = main_ui();
+        ui.view.codex_status = "Codex conectado".into();
+        let mut reviewer = Agent::new("Revisor", "Revisión");
+        reviewer.kind = AgentKind::Reviewer;
+        reviewer.review_rules.push(ReviewRule {
+            result: "changes_requested".into(),
+            criterion: "Comprueba los requisitos".into(),
+            target: ReviewTarget::Next,
+        });
+        let form = AgentForm::new(reviewer, false);
+
+        for (modal, expected_help) in [
+            (
+                Modal::Rules(Box::new(form.clone()), 0),
+                "[↑↓] regla · [a] añadir · [Enter] editar · [d] borrar",
+            ),
+            (
+                Modal::Rule {
+                    form: Box::new(form),
+                    index: 0,
+                    result: "changes_requested".into(),
+                    criterion: Input::new("Comprueba los requisitos".into()),
+                    target: ReviewTarget::Next,
+                    field: 0,
+                },
+                "[Tab/Shift+Tab] campo · [←→] destino · [Enter] aceptar",
+            ),
+        ] {
+            ui.modal = Some(modal);
+            let width = 100;
+            let height = 28;
+            let mut terminal = Terminal::new(TestBackend::new(width, height))?;
+            terminal.draw(|frame| ui.draw(frame))?;
+            let buffer = terminal.backend().buffer();
+            let row_text = |y| -> String {
+                (0..width)
+                    .filter_map(|x| buffer.cell((x, y)))
+                    .map(|cell| cell.symbol())
+                    .collect()
+            };
+
+            assert!((0..height - 3).any(|y| row_text(y).contains(expected_help)));
+            assert!(!(height - 3..height - 1).any(|y| row_text(y).contains(expected_help)));
+            assert!(row_text(height - 1).starts_with("Codex conectado"));
+        }
+        Ok(())
+    }
+
     fn main_ui() -> Ui {
         let project = Id::new_v4();
         let mut ui = Ui {
@@ -2739,7 +3290,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel(4);
         ui.edit_agent(ui.board_agents()[1]);
         if let Some(Modal::Agent(form)) = &mut ui.modal {
-            form.field = 3;
+            form.field = AGENT_ACCESS;
         }
         ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &tx);
         ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE), &tx);
@@ -2752,8 +3303,8 @@ mod tests {
         let mut ui = main_ui();
         ui.edit_agent(ui.board_agents()[1]);
         if let Some(Modal::Agent(form)) = &mut ui.modal {
-            form.field = 6;
-            form.fields[2] = Input::new(
+            form.field = AGENT_INSTRUCTIONS;
+            form.fields[1] = Input::new(
                 (0..20)
                     .map(|i| format!("Línea {i}"))
                     .collect::<Vec<_>>()

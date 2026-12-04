@@ -91,7 +91,7 @@ impl ApprovalPolicy {
     pub fn label(self) -> &'static str {
         match self {
             Self::OnRequest => "A petición",
-            Self::Untrusted => "Estricto",
+            Self::Untrusted => "Estricto (legado)",
             Self::Never => "Nunca",
         }
     }
@@ -152,6 +152,9 @@ pub struct Agent {
     pub instructions: String,
     /// None deliberately inherits the user's Codex model configuration.
     pub model: Option<String>,
+    /// None delegates reasoning effort to Codex's model/config default.
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
     pub access: Access,
     pub approval: ApprovalPolicy,
 }
@@ -166,6 +169,7 @@ impl Agent {
             role: role.into(),
             instructions: String::new(),
             model: None,
+            reasoning_effort: None,
             access: Access::default(),
             approval: ApprovalPolicy::default(),
         }
@@ -880,6 +884,16 @@ pub struct Model {
     pub id: String,
     pub label: String,
     pub is_default: bool,
+    #[serde(default)]
+    pub default_reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub supported_reasoning_efforts: Vec<ReasoningEffort>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReasoningEffort {
+    pub value: String,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

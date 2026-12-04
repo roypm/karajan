@@ -63,7 +63,9 @@ del tablero. Puede haber varios Revisores, incluso uno después de cada General.
 Un General termina con `done` y pasa a la siguiente columna. Los Revisores pueden
 configurar criterios de evaluación de la entrega anterior en su propio editor.
 Cada regla tiene descripción, resultado identificable y destino: «siguiente»,
-un agente de trabajo concreto o «finalizar». El Revisor recibe el encargo, la
+un agente de trabajo concreto o «finalizar». En la TUI se configura la condición
+y el destino; Karajan genera el resultado identificable que usa el protocolo.
+El Revisor recibe el encargo, la
 última entrega y los hallazgos previos. Evalúa las reglas en orden y devuelve el
 resultado de la primera que se cumpla. Si ninguna se cumple o no hay reglas,
 devuelve `done`, que siempre significa seguir el orden del tablero. Los errores

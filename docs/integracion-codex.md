@@ -71,6 +71,39 @@ el esquema local y las pruebas. Dos diferencias que el adaptador debe contemplar
   no aparece en los esquemas generados de esta instalación. No debe usarse aquí
   basándose únicamente en la guía actual.
 
+## Modelo y nivel de razonamiento
+
+El **4 de diciembre de 2026** se volvió a generar el esquema estable de la CLI
+local, **Codex CLI 0.173.0**, fuera del repositorio. Confirma los contratos de la
+versión instalada; la verificación anterior de conversaciones sigue siendo la de
+0.172.0 descrita arriba.
+
+- `model/list` devuelve para cada modelo `supportedReasoningEfforts` y
+  `defaultReasoningEffort`. Karajan toma las opciones de ahí y no asume que todos
+  los modelos admitan `low`, `medium`, `high`, `xhigh` o `max`.
+- El esquema estable expone `effort` en `turn/start`, no en `thread/start`. Si el
+  agente no fija un nivel, Karajan omite el campo y Codex aplica su configuración.
+  Un nivel fijado por agente se envía en cada turno. Codex documenta que el
+  parámetro de turno también pasa a ser el valor de turnos posteriores de ese
+  thread; Karajan incluye la configuración en la huella de sesión para abrir una
+  conversación nueva si el nivel cambia.
+- Esta comprobación fue de versión y esquema, sin iniciar un turno real ni gastar
+  uso de modelos. La ruta de envío se prueba con el servidor falso de las pruebas.
+
+Fuentes oficiales: [catálogo y protocolo de app-server](https://learn.chatgpt.com/docs/app-server),
+[modelos y niveles de razonamiento](https://learn.chatgpt.com/docs/models) y
+[referencia de configuración](https://learn.chatgpt.com/docs/config-file/config-reference).
+
+## Política `untrusted` en Codex local y documentación actual
+
+La referencia oficial de [seguridad y aprobaciones](https://learn.chatgpt.com/docs/agent-approvals-security)
+indica que la política seleccionable `untrusted` se ha retirado. El esquema
+estable de la instalación local 0.173.0 todavía la enumera; ese desacuerdo se
+documenta en lugar de tratar la política como garantizada. En Karajan aparece como
+«Estricto (legado)». Para equipos nuevos se recomienda «A petición»; «Nunca»
+suprime las solicitudes de aprobación, pero conserva el sandbox. Si se combina
+«Nunca» con Total (`danger-full-access`), tampoco hay límites del sandbox.
+
 Los perfiles consultados fueron `:read-only`, `:workspace` y
 `:danger-full-access`, todos seleccionables en esta instalación. El campo
 `permissions` para elegir perfiles por nombre en un thread es experimental;

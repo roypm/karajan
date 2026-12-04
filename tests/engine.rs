@@ -173,6 +173,65 @@ impl Service {
 }
 
 #[tokio::test]
+async fn agent_reasoning_effort_uses_catalog_and_reaches_turn_start() -> Result<()> {
+    let mut service = Service::start("").await?;
+    let (project, _) = service.project().await?;
+    let view = service.view().await?;
+    let catalog_model = view
+        .models
+        .iter()
+        .find(|model| model.id == "fixture-model")
+        .context("Fixture model")?;
+    assert_eq!(
+        catalog_model.default_reasoning_effort.as_deref(),
+        Some("medium")
+    );
+    assert_eq!(catalog_model.supported_reasoning_efforts.len(), 5);
+
+    let mut agent = view.state.project(project).context("Project")?.team.agents[1].clone();
+    agent.reasoning_effort = Some("xhigh".into());
+    service
+        .send(Command::SaveAgent {
+            project,
+            agent: agent.clone(),
+            orchestrator: false,
+        })
+        .await?;
+    let configuration = service
+        .send(Command::GetConfiguration { project })
+        .await?
+        .value
+        .context("Configuration")?;
+    assert_eq!(configuration["agents"][1]["reasoning_effort"], "xhigh");
+    service
+        .send(Command::Send {
+            project,
+            agent: agent.id,
+            text: "Test effort".into(),
+        })
+        .await?;
+
+    let threads_file = service.temp.path().join("fixture/threads.json");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Ok(contents) = std::fs::read_to_string(&threads_file)
+                && let Ok(threads) = serde_json::from_str::<serde_json::Value>(&contents)
+                && threads
+                    .as_object()
+                    .is_some_and(|rows| rows.values().any(|thread| thread["lastEffort"] == "xhigh"))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .context("No se envió el nivel de razonamiento al turno")?;
+    service.stop().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn full_loop_is_durable_and_duplicate_tool_calls_create_only_one_task() -> Result<()> {
     let mut service = Service::start("").await?;
     let (project, agent) = service.project().await?;
@@ -854,6 +913,18 @@ fn discovery_and_invalid_api_input_never_need_a_running_daemon() -> Result<()> {
     assert!(schema.status.success());
     let schema: Value = serde_json::from_slice(&schema.stdout)?;
     assert_eq!(schema["data"]["properties"]["path"]["type"], "string");
+    let agent_schema = std::process::Command::new(env!("CARGO_BIN_EXE_krj"))
+        .args(["--data-dir"])
+        .arg(&data)
+        .args(["--codex-bin", "/does/not/exist", "schema", "agent"])
+        .output()?;
+    assert!(agent_schema.status.success());
+    let agent_schema: Value = serde_json::from_slice(&agent_schema.stdout)?;
+    assert!(
+        agent_schema["data"]["properties"]
+            .as_object()
+            .is_some_and(|properties| properties.contains_key("reasoning_effort"))
+    );
     for (input, expected) in [
         (
             json!({"api_version":999,"operation":{"command":"list_projects"}}),
@@ -897,7 +968,7 @@ async fn automation_can_edit_the_director_and_decide_normal_approvals() -> Resul
     use serde_json::json;
     let mut service = Service::start("").await?;
     let (project, agent) = service.project().await?;
-    let spec = json!({"name":"Director","role":"Orquestación","instructions":"Configured without the TUI","model":"fixture-model","access":"full_access","approval":"never"});
+    let spec = json!({"name":"Director","role":"Orquestación","instructions":"Configured without the TUI","model":"fixture-model","reasoning_effort":"high","access":"full_access","approval":"never"});
     let (code, saved) = service.cli(&["agent-save", "project"], Some(&spec))?;
     assert_eq!(code, 0);
     assert!(saved.ok);
@@ -905,6 +976,7 @@ async fn automation_can_edit_the_director_and_decide_normal_approvals() -> Resul
     let p = v.state.project(project).context("Project")?;
     assert_eq!(p.team.orchestrator, Some(agent));
     assert_eq!(p.team.agents[0].access, Access::FullAccess);
+    assert_eq!(p.team.agents[0].reasoning_effort.as_deref(), Some("high"));
     service
         .send(Command::Send {
             project,

@@ -53,7 +53,10 @@ krj models --json
 ejemplo. Se editan los nombres, roles, instrucciones, modelos, modos de acceso y
 destinos de cada resultado. Las etapas referencian a los agentes por nombre, sin
 necesidad de inventar UUID. `model: null` hereda el modelo de Codex; para elegir uno,
-se consulta el catálogo real con `models`.
+se consulta el catálogo real con `models`. `reasoning_effort` es opcional; al
+omitirlo, Codex conserva el nivel predeterminado. Cada modelo anuncia sus propios
+niveles y valor predeterminado en el catálogo, por lo que Karajan no ofrece niveles
+que el modelo seleccionado no admita.
 
 `configuration` devuelve la configuración editable en `data`. Se guarda ese objeto
 para modificarlo y pasarlo a `configure`. Los IDs presentes conservan la identidad
@@ -268,8 +271,17 @@ según el método de acceso se consultan en [autenticación](https://learn.chatg
 
 En la TUI, las etiquetas cortas de acceso son Solo lectura (`read_only`),
 Proyecto (`workspace`) y Total (`full_access`). La política se muestra como
-A petición (`on-request`), Estricto (`untrusted`) o Nunca (`never`). Los valores
-de la API y sus efectos siguen siendo los del contrato tipado.
+A petición (`on-request`), Estricto (legado, `untrusted`) o Nunca (`never`). Los
+valores de la API y sus efectos siguen siendo los del contrato tipado. Consulta
+la discrepancia entre la documentación vigente y el esquema local de Codex en
+[la guía de integración](integracion-codex.md#politica-untrusted-en-codex-local-y-documentacion-actual).
+
+Solo lectura deja inspeccionar archivos, pero bloquea la escritura. Proyecto
+permite editar el proyecto y mantiene la red desactivada por defecto. Total quita
+los límites del sandbox para archivos y red. A petición permite las acciones
+dentro de esos límites y solicita aprobación al cruzarlos. Nunca suprime las
+preguntas, pero conserva los límites del sandbox. Al combinar Nunca con Total no
+quedan ni barreras del sandbox ni solicitudes de aprobación.
 
 ## Propuesta: alcance de la configuración de acceso
 

@@ -17,7 +17,7 @@ use tokio::{
 
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Bump when the serialized `Command` contract changes.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 #[derive(Debug, Clone)]
 pub struct Paths {

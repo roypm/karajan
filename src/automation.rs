@@ -67,6 +67,8 @@ pub struct AgentSpec {
     pub instructions: String,
     pub model: Option<String>,
     #[serde(default)]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
     pub access: Access,
     #[serde(default)]
     pub approval: ApprovalPolicy,
@@ -107,6 +109,7 @@ impl AgentSpec {
             role: self.role,
             instructions: self.instructions,
             model: self.model,
+            reasoning_effort: self.reasoning_effort,
             access: self.access,
             approval: self.approval,
         })
@@ -177,6 +180,7 @@ impl TeamSpec {
                     role: a.role.clone(),
                     instructions: a.instructions.clone(),
                     model: a.model.clone(),
+                    reasoning_effort: a.reasoning_effort.clone(),
                     access: a.access,
                     approval: a.approval,
                 })

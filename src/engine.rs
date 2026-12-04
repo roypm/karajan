@@ -215,6 +215,23 @@ impl Engine {
                                             .unwrap_or(m["model"].as_str()?)
                                             .into(),
                                         is_default: m["isDefault"].as_bool().unwrap_or(false),
+                                        default_reasoning_effort: m["defaultReasoningEffort"]
+                                            .as_str()
+                                            .map(str::to_owned),
+                                        supported_reasoning_efforts: m["supportedReasoningEfforts"]
+                                            .as_array()
+                                            .into_iter()
+                                            .flatten()
+                                            .filter_map(|effort| {
+                                                let value =
+                                                    effort["reasoningEffort"].as_str()?.to_owned();
+                                                let label = effort["description"]
+                                                    .as_str()
+                                                    .unwrap_or(&value)
+                                                    .to_owned();
+                                                Some(ReasoningEffort { value, label })
+                                            })
+                                            .collect(),
                                     })
                                 }));
                             }
@@ -1135,6 +1152,9 @@ impl Engine {
                     }
                     if let Some(model) = &job.agent.model {
                         params["model"] = json!(model);
+                    }
+                    if let Some(effort) = &job.agent.reasoning_effort {
+                        params["effort"] = json!(effort);
                     }
                     let result = client
                         .call("turn/start", params)

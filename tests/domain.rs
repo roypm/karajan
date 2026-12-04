@@ -213,9 +213,11 @@ fn restart_blocks_interrupted_work_instead_of_running_it_twice() -> Result<()> {
 #[test]
 fn automation_example_is_valid_and_roundtrips_agent_identities() -> Result<()> {
     use karajan::automation::TeamSpec;
-    let spec: TeamSpec = serde_json::from_str(include_str!("../examples/team.json"))?;
+    let mut spec: TeamSpec = serde_json::from_str(include_str!("../examples/team.json"))?;
+    spec.agents[1].reasoning_effort = Some("xhigh".into());
     let team = spec.resolve(&Team::default())?;
     team.validate()?;
+    assert_eq!(team.agents[1].reasoning_effort.as_deref(), Some("xhigh"));
     let editable = TeamSpec::from_team(&team);
     let updated = editable.resolve(&team)?;
     assert_eq!(team.orchestrator, updated.orchestrator);
@@ -223,6 +225,7 @@ fn automation_example_is_valid_and_roundtrips_agent_identities() -> Result<()> {
         team.agents.iter().map(|a| a.id).collect::<Vec<_>>(),
         updated.agents.iter().map(|a| a.id).collect::<Vec<_>>()
     );
+    assert_eq!(updated.agents[1].reasoning_effort.as_deref(), Some("xhigh"));
     Ok(())
 }
 

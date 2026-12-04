@@ -70,11 +70,18 @@ Primer recorrido en la TUI:
    las incorpora al recorrido. Los Generales avanzan al siguiente por orden del
    tablero. El último finaliza la tarea.
 3. En el editor de agente, Tab cambia de campo, las flechas eligen valores y
-   Ctrl+S guarda. El campo Criterios solo se usa en Revisores: Enter abre sus
-   reglas, `a` añade una y Enter la edita. Cada regla tiene resultado, criterio
-   y destino (Siguiente, Finalizar o un agente). Se evalúan en orden; sin una
-   coincidencia, se devuelve `done` y se avanza al siguiente. Esc vuelve al
-   agente; Ctrl+S guarda el agente y sus criterios juntos.
+   Ctrl+S guarda. La ayuda de teclas aparece dentro del formulario; Shift+Enter
+   añade una línea a Instrucciones. El formulario reúne nombre y tipo, modelo,
+   razonamiento, permisos (acceso y aprobaciones) e instrucciones. Los niveles
+   de razonamiento dependen del modelo elegido: aparecen los niveles que ese
+   modelo admite (por ejemplo, Bajo, Medio, Alto, Extra alto o Máximo). Con
+   Modelo predeterminado, Codex conserva su nivel configurado; con un modelo
+   concreto, Predeterminado usa el nivel que ese modelo anuncia. Solo los Revisores muestran
+   Criterios: Enter abre sus reglas, `a` añade una y Enter la edita. Cada regla
+   pide una condición y un destino (Siguiente, Finalizar o un agente); Karajan
+   genera el resultado interno. Se evalúan en orden; sin coincidencias, se
+   avanza al siguiente. Esc vuelve al agente; Ctrl+S guarda juntos el agente y
+   sus criterios.
 4. La barra lateral agrupa Vistas (Tablero, Tareas y Aprobaciones) y Agentes.
    Enter o Tab entra en el panel;
    Esc vuelve al menú y, desde el menú, al selector de proyectos. Shift+Tab
@@ -182,8 +189,8 @@ detalla el alcance. No equivalen a probar todos los modelos ni proyectos reales.
 
 ## Fuentes oficiales y criterio de actualización
 
-Referencias consultadas el **3 de diciembre de 2026**. Versión local observada:
-**Codex CLI 0.172.0**. Esta versión es una referencia de partida, no una dependencia
+Referencias consultadas el **4 de diciembre de 2026**. Versión local observada:
+**Codex CLI 0.173.0**. Esta versión es una referencia de partida, no una dependencia
 fijada ni una afirmación de que sea la más reciente.
 
 | Tema | Fuente oficial | Uso en Karajan |
